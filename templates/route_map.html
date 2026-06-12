@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Fuel Route Optimizer</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg-base:#060a12;
+  --bg-surface:#0d1520;
+  --bg-elevated:#111d2e;
+  --bg-hover:#162236;
+  --border:#1e3050;
+  --border-bright:#2a4470;
+  --text-primary:#edf2ff;
+  --text-secondary:#7a9cc8;
+  --text-muted:#3d5a80;
+  --accent:#3b82f6;
+  --accent-dim:#1e40af;
+  --accent-glow:rgba(59,130,246,0.15);
+  --green:#22d3a0;
+  --green-dim:#0d9468;
+  --red:#f26b6b;
+  --amber:#f5a623;
+  --purple:#a78bfa;
+}
+body{
+  font-family:'Inter',sans-serif;
+  background:var(--bg-base);
+  color:var(--text-primary);
+  min-height:100vh;
+  line-height:1.5;
+}
+.app{display:flex;flex-direction:column;height:100vh}
+
+/* HEADER */
+.header{
+  display:flex;align-items:center;gap:16px;
+  padding:0 24px;height:56px;
+  background:var(--bg-surface);
+  border-bottom:1px solid var(--border);
+  flex-shrink:0;position:relative;z-index:100;
+}
+.header-brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.header-icon{
+  width:32px;height:32px;background:var(--accent);border-radius:8px;
+  display:flex;align-items:center;justify-content:center;font-size:16px;
+}
+.header-name{font-size:14px;font-weight:600;letter-spacing:0.02em;color:var(--text-primary)}
+.header-sep{width:1px;height:20px;background:var(--border);margin:0 4px}
+.header-sub{font-size:12px;color:var(--text-muted);font-family:'JetBrains Mono',monospace;letter-spacing:0.04em}
+.header-badges{margin-left:auto;display:flex;gap:8px}
+.badge{font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;padding:3px 8px;border-radius:4px}
+.badge-blue{background:rgba(59,130,246,0.12);color:#60a5fa;border:1px solid rgba(59,130,246,0.25)}
+.badge-green{background:rgba(34,211,160,0.1);color:#34d399;border:1px solid rgba(34,211,160,0.2)}
+
+/* LAYOUT */
+.body{display:flex;flex:1;overflow:hidden}
+
+/* SIDEBAR */
+.sidebar{
+  width:360px;flex-shrink:0;
+  background:var(--bg-surface);
+  border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.sidebar-scroll{overflow-y:auto;flex:1}
+.sidebar-scroll::-webkit-scrollbar{width:4px}
+.sidebar-scroll::-webkit-scrollbar-track{background:transparent}
+.sidebar-scroll::-webkit-scrollbar-thumb{background:var(--border-bright);border-radius:2px}
+
+/* SECTION LABEL */
+.section-label{
+  font-size:10px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;
+  color:var(--text-muted);margin-bottom:12px;
+  display:flex;align-items:center;gap:8px;
+}
+.section-label::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* FORM */
+.form-wrap{padding:20px 20px 16px}
+.field{margin-bottom:10px}
+.field label{
+  display:block;font-size:11px;font-weight:600;letter-spacing:0.05em;
+  color:var(--text-secondary);margin-bottom:5px;text-transform:uppercase;
+}
+.field-inner{position:relative}
+.field-icon{
+  position:absolute;left:12px;top:50%;transform:translateY(-50%);
+  width:16px;height:16px;display:flex;align-items:center;justify-content:center;pointer-events:none;
+}
+.dot-origin{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green)}
+.dot-dest{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 6px var(--red)}
+.field input{
+  width:100%;background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;
+  padding:10px 12px 10px 36px;color:var(--text-primary);font-size:13px;
+  font-family:'Inter',sans-serif;outline:none;transition:border-color .2s,box-shadow .2s;
+}
+.field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow)}
+.field input::placeholder{color:var(--text-muted);font-size:13px}
+
+.btn-go{
+  width:100%;margin-top:12px;background:var(--accent);color:#fff;
+  border:none;border-radius:8px;padding:11px 16px;
+  font-size:13px;font-weight:600;font-family:'Inter',sans-serif;letter-spacing:0.03em;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;
+  transition:opacity .15s,transform .1s;
+}
+.btn-go:hover:not(:disabled){opacity:.88}
+.btn-go:active:not(:disabled){transform:scale(.98)}
+.btn-go:disabled{opacity:.4;cursor:not-allowed}
+
+/* STATUS */
+.status{display:none;align-items:center;gap:10px;padding:10px 20px;font-size:12px;font-weight:500}
+.status.loading{display:flex;color:var(--accent)}
+.status.error{display:flex;color:var(--red);background:rgba(242,107,107,0.06)}
+.spinner{width:14px;height:14px;border:2px solid var(--border-bright);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.divider{height:1px;background:var(--border);margin:0}
+
+/* SUMMARY */
+.summary-wrap{padding:20px;display:none}
+.summary-wrap.on{display:block}
+.route-path{display:flex;flex-direction:column;gap:0;margin-bottom:16px}
+.route-node{display:flex;align-items:center;gap:12px}
+.route-node-icon{
+  width:28px;height:28px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  flex-shrink:0;font-size:11px;font-weight:700;
+}
+.rni-origin{background:rgba(34,211,160,0.12);color:var(--green);border:1.5px solid var(--green)}
+.rni-dest{background:rgba(242,107,107,0.12);color:var(--red);border:1.5px solid var(--red)}
+.route-node-name{font-size:13px;font-weight:600;color:var(--text-primary)}
+.route-node-sub{font-size:11px;color:var(--text-muted);font-family:'JetBrains Mono',monospace}
+.route-connector{
+  width:2px;height:16px;
+  background:linear-gradient(to bottom,var(--green-dim),var(--border));
+  margin-left:13px;flex-shrink:0;
+}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.metric{background:var(--bg-elevated);border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.metric-label{font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--text-muted)}
+.metric-value{font-size:22px;font-weight:700;margin-top:3px;letter-spacing:-0.02em;font-family:'JetBrains Mono',monospace}
+.metric-sub{font-size:11px;color:var(--text-muted);margin-top:2px}
+.mv-blue{color:var(--accent)}
+.mv-green{color:var(--green)}
+.mv-amber{color:var(--amber)}
+.mv-purple{color:var(--purple)}
+
+/* STOPS */
+.stops-wrap{padding:0 20px 24px;display:none}
+.stops-wrap.on{display:block}
+.stop-card{display:flex;gap:12px;padding:10px 0;position:relative;cursor:default}
+.stop-card.clickable{cursor:pointer}
+.stop-card.clickable:hover .stop-body{opacity:.85}
+.stop-connector{position:absolute;left:11px;top:32px;width:2px;bottom:-2px;background:var(--border);pointer-events:none}
+.stop-icon{
+  width:24px;height:24px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font-size:10px;font-weight:800;flex-shrink:0;z-index:1;font-family:'JetBrains Mono',monospace;
+}
+.si-origin{background:rgba(34,211,160,0.15);color:var(--green);border:1.5px solid var(--green)}
+.si-dest{background:rgba(242,107,107,0.15);color:var(--red);border:1.5px solid var(--red)}
+.si-fuel{background:rgba(59,130,246,0.15);color:var(--accent);border:1.5px solid var(--accent)}
+.stop-body{flex:1;transition:opacity .15s}
+.stop-pill{
+  display:inline-block;font-size:9px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;
+  padding:2px 6px;border-radius:3px;margin-bottom:4px;
+}
+.sp-origin{background:rgba(34,211,160,0.1);color:var(--green)}
+.sp-dest{background:rgba(242,107,107,0.1);color:var(--red)}
+.sp-fuel{background:rgba(59,130,246,0.1);color:var(--accent)}
+.stop-name{font-size:13px;font-weight:600;color:var(--text-primary)}
+.stop-loc{font-size:11px;color:var(--text-muted);margin-top:1px;font-family:'JetBrains Mono',monospace}
+.stop-cost-row{
+  display:flex;justify-content:space-between;align-items:center;
+  background:var(--bg-elevated);border:1px solid var(--border);
+  border-radius:6px;padding:7px 10px;margin-top:6px;
+}
+.scr-price{font-size:13px;font-weight:700;color:var(--accent);font-family:'JetBrains Mono',monospace}
+.scr-gals{font-size:10px;color:var(--text-muted);margin-top:1px;font-family:'JetBrains Mono',monospace}
+.scr-total{font-size:15px;font-weight:700;color:var(--green);font-family:'JetBrains Mono',monospace}
+
+/* MAP */
+.map-wrap{flex:1;position:relative}
+#map{width:100%;height:100%;background:var(--bg-base)}
+
+.map-overlay{
+  position:absolute;top:12px;left:12px;z-index:500;
+  background:rgba(6,10,18,0.82);border:1px solid var(--border-bright);
+  border-radius:8px;padding:8px 12px;font-size:11px;color:var(--text-secondary);
+  backdrop-filter:blur(8px);pointer-events:none;display:none;
+}
+.map-overlay.on{display:block}
+.map-overlay strong{color:var(--text-primary);font-weight:600}
+
+/* LEAFLET POPUP */
+.leaflet-popup-content-wrapper{
+  background:rgba(13,21,32,0.96)!important;border:1px solid var(--border-bright)!important;
+  border-radius:12px!important;box-shadow:0 16px 48px rgba(0,0,0,.7)!important;
+  color:var(--text-primary)!important;backdrop-filter:blur(12px);
+}
+.leaflet-popup-tip{background:#0d1520!important}
+.leaflet-popup-content{margin:14px 18px!important;min-width:210px}
+.pu-title{font-size:13px;font-weight:700;color:#edf2ff;margin-bottom:8px;letter-spacing:0.01em}
+.pu-row{display:flex;justify-content:space-between;font-size:11px;color:#3d5a80;margin-bottom:3px}
+.pu-row span{color:#7a9cc8;font-weight:500;font-family:'JetBrains Mono',monospace}
+.pu-price{font-size:26px;font-weight:700;color:#22d3a0;text-align:center;margin:8px 0 2px;font-family:'JetBrains Mono',monospace;letter-spacing:-0.02em}
+.pu-price-sub{font-size:10px;color:#3d5a80;text-align:center;letter-spacing:0.04em;text-transform:uppercase}
+.pu-div{border:none;border-top:1px solid #1e3050;margin:8px 0}
+
+/* RESPONSIVE */
+@media(max-width:768px){
+  .body{flex-direction:column}
+  .sidebar{width:100%;max-height:55vh}
+  .header-sub,.header-badges{display:none}
+}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="header">
+    <div class="header-brand">
+      <div class="header-icon">⛽</div>
+      <span class="header-name">Fuel Route Optimizer</span>
+    </div>
+    <div class="header-sep"></div>
+    <span class="header-sub">6,626 truck stops · 10 mpg · 500 mi range</span>
+    <div class="header-badges">
+      <span class="badge badge-blue">US Routes</span>
+      <span class="badge badge-green">Live Prices</span>
+    </div>
+  </header>
+
+  <div class="body">
+    <aside class="sidebar">
+      <div class="sidebar-scroll">
+
+        <div class="form-wrap">
+          <div class="section-label">Plan your route</div>
+          <div class="field">
+            <label>Origin</label>
+            <div class="field-inner">
+              <div class="field-icon"><div class="dot-origin"></div></div>
+              <input id="inp-start" type="text" placeholder="e.g. New York, NY"/>
+            </div>
+          </div>
+          <div class="field">
+            <label>Destination</label>
+            <div class="field-inner">
+              <div class="field-icon"><div class="dot-dest"></div></div>
+              <input id="inp-end" type="text" placeholder="e.g. Los Angeles, CA"/>
+            </div>
+          </div>
+          <button class="btn-go" id="btn-go" onclick="optimizeRoute()">
+            <span>⚡</span> Find Optimal Fuel Stops
+          </button>
+        </div>
+
+        <div class="status" id="status-loading">
+          <div class="spinner"></div>
+          <span>Calculating optimal route…</span>
+        </div>
+        <div class="status" id="status-error">
+          <span>⚠</span><span id="error-text"></span>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="summary-wrap" id="summary-section">
+          <div class="section-label">Trip summary</div>
+          <div class="route-path">
+            <div class="route-node">
+              <div class="route-node-icon rni-origin">S</div>
+              <div>
+                <div class="route-node-name" id="lbl-start"></div>
+                <div class="route-node-sub">origin</div>
+              </div>
+            </div>
+            <div class="route-connector"></div>
+            <div class="route-node">
+              <div class="route-node-icon rni-dest">E</div>
+              <div>
+                <div class="route-node-name" id="lbl-end"></div>
+                <div class="route-node-sub">destination</div>
+              </div>
+            </div>
+          </div>
+          <div class="metrics">
+            <div class="metric">
+              <div class="metric-label">Distance</div>
+              <div class="metric-value mv-blue" id="stat-dist">—</div>
+              <div class="metric-sub">miles</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Drive time</div>
+              <div class="metric-value mv-purple" id="stat-time">—</div>
+              <div class="metric-sub">est. hours</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Fuel cost</div>
+              <div class="metric-value mv-green" id="stat-cost">—</div>
+              <div class="metric-sub" id="stat-gallons">—</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Fuel stops</div>
+              <div class="metric-value mv-amber" id="stat-stops">—</div>
+              <div class="metric-sub">required</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="divider" id="div2" style="display:none"></div>
+
+        <div class="stops-wrap" id="stops-section">
+          <div class="section-label" style="padding-top:20px">Route stops</div>
+          <div id="stops-list"></div>
+        </div>
+
+      </div>
+    </aside>
+
+    <main class="map-wrap">
+      <div id="map"></div>
+      <div class="map-overlay" id="map-overlay">
+        <strong id="overlay-title">Route loaded</strong> — click a marker for details
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const map = L.map("map", { zoomControl: false, attributionControl: false }).setView([39.5, -98.35], 4);
+
+L.control.zoom({ position: "bottomright" }).addTo(map);
+L.control.attribution({ position: "bottomright", prefix: false }).addTo(map)
+  .addAttribution('© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>');
+
+// Satellite base
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+  maxZoom: 19, attribution: "Tiles © Esri"
+}).addTo(map);
+
+// Road overlay
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", {
+  maxZoom: 19, opacity: 0.7
+}).addTo(map);
+
+// Place labels
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {
+  maxZoom: 19, opacity: 0.9
+}).addTo(map);
+
+let routeLayer = null;
+let markerGroup = L.layerGroup().addTo(map);
+
+function pin(color, label, glow) {
+  const gl = glow ? `box-shadow:0 0 10px ${glow},0 0 20px ${glow}40;` : '';
+  return L.divIcon({
+    className: "",
+    html: `<div style="position:relative;width:36px;height:36px">
+      <div style="width:36px;height:36px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:${color};border:2.5px solid rgba(255,255,255,0.9);${gl}display:flex;align-items:center;justify-content:center;">
+        <span style="transform:rotate(45deg);font-size:12px;font-weight:800;color:#fff;font-family:'JetBrains Mono',monospace">${label}</span>
+      </div>
+    </div>`,
+    iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -38]
+  });
+}
+
+const ORIGIN_PIN = pin("#22d3a0", "S", "#22d3a0");
+const DEST_PIN   = pin("#f26b6b", "E", "#f26b6b");
+const FUEL_PIN   = (n) => pin("#3b82f6", n, "#3b82f6");
+
+async function optimizeRoute() {
+  const start = document.getElementById("inp-start").value.trim();
+  const end   = document.getElementById("inp-end").value.trim();
+  if (!start || !end) { showErr("Enter both origin and destination."); return; }
+  if (start.toLowerCase() === end.toLowerCase()) { showErr("Origin and destination must differ."); return; }
+  setLoading(true); hideErr(); clearMap();
+  try {
+    const res  = await fetch("/api/route/optimize/", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ start, end })
+    });
+    const data = await res.json();
+    if (!data.success) {
+      const m = data.error?.message;
+      showErr(typeof m === "object" ? JSON.stringify(m) : m);
+      return;
+    }
+    render(data);
+  } catch(e) {
+    showErr("Network error — is the API server running?");
+  } finally {
+    setLoading(false);
+  }
+}
+
+function render(data) {
+  const { route_summary: s, fuel_stops: stops, route_geometry: geom } = data;
+  const latlngs = geom.coordinates.map(c => [c[1], c[0]]);
+
+  // Glow underlay + solid route line
+  L.polyline(latlngs, { color: "#60a5fa", weight: 10, opacity: 0.12, lineJoin: "round" }).addTo(map);
+  routeLayer = L.polyline(latlngs, { color: "#3b82f6", weight: 4, opacity: 0.9, lineJoin: "round" }).addTo(map);
+  map.fitBounds(routeLayer.getBounds(), { padding: [60, 60] });
+
+  stops.forEach(stop => {
+    const ll = [stop.latitude, stop.longitude];
+    let mk;
+    if (stop.type === "origin") {
+      mk = L.marker(ll, { icon: ORIGIN_PIN }).addTo(markerGroup);
+      mk.bindPopup(puOrigin(stop));
+    } else if (stop.type === "destination") {
+      mk = L.marker(ll, { icon: DEST_PIN }).addTo(markerGroup);
+      mk.bindPopup(puDest(stop));
+    } else {
+      mk = L.marker(ll, { icon: FUEL_PIN(stop.stop_number) }).addTo(markerGroup);
+      mk.bindPopup(puFuel(stop));
+    }
+  });
+
+  document.getElementById("lbl-start").textContent   = s.start;
+  document.getElementById("lbl-end").textContent     = s.end;
+  document.getElementById("stat-dist").textContent   = s.total_distance_miles.toLocaleString();
+  document.getElementById("stat-time").textContent   = s.estimated_duration_hours.toFixed(1) + "h";
+  document.getElementById("stat-cost").textContent   = "$" + s.total_fuel_cost_usd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  document.getElementById("stat-gallons").textContent = s.total_gallons_used + " gal";
+  document.getElementById("stat-stops").textContent  = s.total_fuel_stops;
+
+  document.getElementById("summary-section").classList.add("on");
+  document.getElementById("stops-section").classList.add("on");
+  document.getElementById("div2").style.display = "block";
+  document.getElementById("map-overlay").classList.add("on");
+  document.getElementById("overlay-title").textContent = s.start + " → " + s.end;
+
+  const list = document.getElementById("stops-list");
+  list.innerHTML = "";
+  stops.forEach((stop, i) => {
+    const el  = document.createElement("div");
+    el.className = "stop-card" + (stop.type === "fuel_stop" ? " clickable" : "");
+
+    const isLast = i === stops.length - 1;
+    if (!isLast) {
+      const line = document.createElement("div");
+      line.className = "stop-connector";
+      el.appendChild(line);
+    }
+
+    if (stop.type === "origin") {
+      el.innerHTML += `
+        <div class="stop-icon si-origin">S</div>
+        <div class="stop-body">
+          <span class="stop-pill sp-origin">Origin</span>
+          <div class="stop-name">${stop.name}</div>
+          <div class="stop-loc">start of journey</div>
+        </div>`;
+    } else if (stop.type === "destination") {
+      el.innerHTML += `
+        <div class="stop-icon si-dest">E</div>
+        <div class="stop-body">
+          <span class="stop-pill sp-dest">Destination</span>
+          <div class="stop-name">${stop.name}</div>
+          <div class="stop-loc">${stop.cumulative_distance_miles.toLocaleString()} mi total</div>
+        </div>`;
+    } else {
+      const cost = stop.cost_at_stop.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      el.innerHTML += `
+        <div class="stop-icon si-fuel">${stop.stop_number}</div>
+        <div class="stop-body">
+          <span class="stop-pill sp-fuel">Fuel Stop ${stop.stop_number}</span>
+          <div class="stop-name">${stop.name}</div>
+          <div class="stop-loc">${stop.city}, ${stop.state} · ${stop.cumulative_distance_miles.toLocaleString()} mi</div>
+          <div class="stop-cost-row">
+            <div>
+              <div class="scr-price">$${stop.retail_price_per_gallon.toFixed(4)}<span style="font-size:10px;color:var(--text-muted)">/gal</span></div>
+              <div class="scr-gals">${stop.gallons_purchased} gallons</div>
+            </div>
+            <div class="scr-total">$${cost}</div>
+          </div>
+        </div>`;
+      el.addEventListener("click", () => map.setView([stop.latitude, stop.longitude], 13));
+    }
+    list.appendChild(el);
+  });
+}
+
+function puOrigin(s) {
+  return `<div class="pu-title">◉ Origin</div>
+    <div class="pu-row">Location<span>${s.name}</span></div>
+    <div class="pu-row">Coords<span>${s.latitude.toFixed(4)}, ${s.longitude.toFixed(4)}</span></div>`;
+}
+function puDest(s) {
+  return `<div class="pu-title">◉ Destination</div>
+    <div class="pu-row">Location<span>${s.name}</span></div>
+    <div class="pu-row">Total distance<span>${s.cumulative_distance_miles.toLocaleString()} mi</span></div>`;
+}
+function puFuel(s) {
+  const c = s.cost_at_stop.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `<div class="pu-title">⛽ Stop ${s.stop_number} — ${s.name}</div>
+    <div class="pu-row">Location<span>${s.city}, ${s.state}</span></div>
+    <div class="pu-row">Address<span>${s.address || "—"}</span></div>
+    <hr class="pu-div"/>
+    <div class="pu-price">$${s.retail_price_per_gallon.toFixed(4)}</div>
+    <div class="pu-price-sub">per gallon</div>
+    <hr class="pu-div"/>
+    <div class="pu-row">Gallons<span>${s.gallons_purchased}</span></div>
+    <div class="pu-row">Stop cost<span style="color:#22d3a0;font-weight:700">$${c}</span></div>
+    <div class="pu-row">Cumulative<span>${s.cumulative_distance_miles.toLocaleString()} mi</span></div>`;
+}
+
+function clearMap() {
+  map.eachLayer(l => { if (l instanceof L.Polyline) map.removeLayer(l); });
+  markerGroup.clearLayers();
+  ["summary-section", "stops-section"].forEach(id => document.getElementById(id).classList.remove("on"));
+  document.getElementById("div2").style.display = "none";
+  document.getElementById("map-overlay").classList.remove("on");
+  document.getElementById("stops-list").innerHTML = "";
+  routeLayer = null;
+}
+
+function setLoading(on) {
+  document.getElementById("btn-go").disabled = on;
+  document.getElementById("status-loading").className = "status" + (on ? " loading" : "");
+}
+function showErr(msg) {
+  document.getElementById("error-text").textContent = msg;
+  document.getElementById("status-error").className = "status error";
+}
+function hideErr() { document.getElementById("status-error").className = "status"; }
+
+document.addEventListener("keydown", e => { if (e.key === "Enter") optimizeRoute(); });
+
+(function () {
+  const p = new URLSearchParams(window.location.search);
+  const s = p.get("start"), e = p.get("end");
+  if (s) document.getElementById("inp-start").value = s;
+  if (e) document.getElementById("inp-end").value   = e;
+  if (s && e) optimizeRoute();
+})();
+</script>
+</body>
+</html>
