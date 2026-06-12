@@ -121,6 +121,18 @@ Free tier: 2,000 requests/day, no credit card required.
 
 ---
 
+## Stack
+
+| | |
+|--|--|
+| Django | 5.2.6 LTS (Python 3.11) |
+| Django REST Framework | 3.15.2 |
+| Routing API | OpenRouteService (free tier) |
+| Fuel data | OPIS CSV — 6,626 US truck stops |
+| Map UI | Leaflet.js + Esri satellite tiles |
+
+---
+
 ## Project structure
 
 ```
